@@ -7,7 +7,7 @@ on:
     branches: [ "main" ]
 
 env:
-  IMAGE_NAME: ${{ secrets.DOCKERHUB_USERNAME }}/devsecops-demo
+  IMAGE_NAME: tttruong87/devsecops-demo
 
 jobs:
   # ==========================================================
