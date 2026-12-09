@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DevSecOps CI/CD Pipeline Demo</title>
+    <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+    <div class="card">
+        <h1>DevSecOps CI/CD Pipeline</h1>
+        <p>Trạng thái hệ thống: <span class="badge">{{ status.status | upper }}</span></p>
+        <ul>
+            <li><b>Phiên bản:</b> {{ status.version }}</li>
+            <li><b>Môi trường:</b> {{ status.environment }}</li>
+            <li><b>API Health:</b> <a href="/api/health">/api/health</a></li>
+        </ul>
+    </div>
+</body>
+</html>
