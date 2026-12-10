@@ -2,7 +2,7 @@ name: DevSecOps CI/CD Pipeline
 
 on:
   push:
-    branches: [ "main" ]
+    branches: [ "main", "feat/tv4-trivy" ]
   pull_request:
     branches: [ "main" ]
 
