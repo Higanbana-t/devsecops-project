@@ -15,4 +15,8 @@ app.include_router(api.router)
 @app.get("/", response_class=HTMLResponse)
 def home(request: Request):
     status = get_system_status()
-    return templates.TemplateResponse("index.html", {"request": request, "status": status})
+    return templates.TemplateResponse(
+    request=request,
+    name="index.html",
+    context={"status": status}
+)
