@@ -28,7 +28,7 @@ jobs:
         run: docker build -t ${{ env.IMAGE_NAME }}:latest .
 
       - name: Run Trivy Vulnerability Scanner (Security Gate)
-        uses: aquasecurity/trivy-action@0.36.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: '${{ env.IMAGE_NAME }}:latest'
           format: 'table'
@@ -40,7 +40,7 @@ jobs:
 
       - name: Generate Trivy Report File
         if: always()
-        uses: aquasecurity/trivy-action@0.36.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: '${{ env.IMAGE_NAME }}:latest'
           format: 'json'
