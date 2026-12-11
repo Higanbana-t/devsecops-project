@@ -1,9 +1,16 @@
 #!/usr/bin/env bash
-set -e
+set -euo pipefail
 
-IMAGE_NAME=$1
-echo ">>> Rolling back to ${IMAGE_NAME}:previous"
+expected_version=${1:-}
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.."
+export COMPOSE_PROJECT_NAME="${COMPOSE_PROJECT_NAME:-deploy}"
+export IMAGE_REF="devsecops-demo:rollback-$COMPOSE_PROJECT_NAME"
+compose=(docker compose -f deploy/docker-compose.yml)
 
-docker tag "${IMAGE_NAME}:previous" "${IMAGE_NAME}:latest"
-IMAGE_NAME="${IMAGE_NAME}" docker compose -f deploy/docker-compose.yml up -d --force-recreate
-echo ">>> Rollback hoàn tất!"
+if ! docker image inspect "$IMAGE_REF" >/dev/null 2>&1; then
+  echo "No rollback image exists on this host." >&2
+  exit 1
+fi
+
+"${compose[@]}" up --detach --force-recreate --pull never --wait --wait-timeout 75
+bash deploy/scripts/health-check.sh "$expected_version"

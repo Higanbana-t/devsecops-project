@@ -1,0 +1,8 @@
+# Rules absent from this file retain the Baseline default WARN policy.
+10020	FAIL	Missing anti-clickjacking header
+10021	FAIL	Missing X-Content-Type-Options header
+10038	FAIL	Missing Content-Security-Policy header
+10049	WARN	Cache policy review
+10055	WARN	CSP policy review
+10063	WARN	Permissions-Policy review
+90004	WARN	Cross-Origin policy review

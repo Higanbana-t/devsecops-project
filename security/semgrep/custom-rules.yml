@@ -1,0 +1,16 @@
+rules:
+  - id: python-dynamic-evaluation
+    languages: [python]
+    severity: ERROR
+    message: Avoid eval and exec. Parse data explicitly.
+    pattern-either:
+      - pattern: eval(...)
+      - pattern: exec(...)
+      - pattern: builtins.eval(...)
+      - pattern: builtins.exec(...)
+
+  - id: fastapi-debug-enabled
+    languages: [python]
+    severity: ERROR
+    message: Keep FastAPI debug mode disabled.
+    pattern: fastapi.FastAPI(..., debug=True, ...)

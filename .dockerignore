@@ -1,9 +1,16 @@
 .git
 .github
 __pycache__
+**/__pycache__
 *.pyc
 .env
 venv
+.venv
+.tools
+.pytest_cache
 docs
 tests
 deploy
+security
+reports
+devsecops-project-completed.zip
