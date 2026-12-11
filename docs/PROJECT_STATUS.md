@@ -1,5 +1,40 @@
 # Tiến độ dự án
 
+## Giai đoạn 12.6c — Docker Hub và CD demo
+
+Người dùng đã tạo image repository public `duy2804/devsecops-demo`. Workflow dùng repository variable `DOCKERHUB_IMAGE`, fallback tag local cho CI và chặn publish nếu thiếu cấu hình. Ngoại lệ cho main chưa được bảo vệ chỉ áp dụng khi push lên `main` của repo private `NguyenVanDuy-28/devsecops-testing` với `ENABLE_DEMO_CD=true`. Kiểm tra HEAD của main, Security Gate và deploy theo digest vẫn áp dụng. Còn cấu hình token, variables và runner trước khi kiểm chứng publish, deploy và ZAP trên GitHub.
+
+## Giai đoạn 12.5c — Kết thúc nghiệm thu Security Gate
+
+**PASS trên GitHub Actions.** CI sạch và ba ca chặn được nghiệm thu trên repository private `NguyenVanDuy-28/devsecops-testing` (remote `testing`). Các job thực thi dùng GitHub-hosted Runner. Môi trường thử nghiệm không có Self-Hosted Runner, Repository Secrets hoặc Environment Secrets. Trước khi cập nhật tài liệu, `duy` ở SHA `3582e8e1231ae02ed1e6a4084025eccfb4ad8cc6` và working tree sạch. Truy vấn Git xác nhận cả ba ref fixture có trên `testing` và không có trên `origin` (`Higanbana-t/devsecops-project`).
+
+| Ca | Kết quả nghiệm thu |
+| --- | --- |
+| Mã nguồn sạch | CI thành công, 1 phút 16 giây. |
+| Gitleaks | 1 finding `github-pat`, exit 1, JSON đã che `Secret` và `Match`. Build bị chặn. |
+| Semgrep | 1 blocking finding, severity `ERROR`, exit 1. Build bị chặn. |
+| Trivy | Docker Build thành công. Gate chặn `urllib3 1.26.4` với 8 HIGH, 0 CRITICAL, exit 1. |
+
+Chi tiết run, commit, bằng chứng và tiêu chí phân biệt lỗi scanner nằm trong [tài liệu kiểm thử](TESTING.md#nghiệm-thu-security-gate-trên-github-actions-giai-đoạn-125). Docker Hub, deployment thật trên Ubuntu và OWASP ZAP trên GitHub Actions vẫn chưa được nghiệm thu. Ghi nhận cảnh báo Node.js 20 deprecated ở một số Actions và cảnh báo về thông tin EOL của Alpine 3.25. Việc nâng cấp Actions và thay đổi workflow nằm ngoài đợt tổng hợp này.
+
+Giữ ba nhánh và các run để demo. Trước khi artifact hết hạn, lưu JSON đã kiểm tra redact, ảnh job và bảng đối chiếu repository, run ID, SHA và kết quả vào nơi lưu có kiểm soát quyền truy cập. Sau demo, khi được phép và đã xác minh bản lưu, chuyển về `duy` rồi chỉ xóa ba nhánh fixture ở local và remote `testing`. Giữ `duy`, `main` và `origin` ngoài thao tác dọn dẹp.
+
+### Checklist 12.6 — Docker Hub
+
+- [ ] Xác nhận namespace, repository image, visibility và quyền push/pull của tài khoản dùng cho CI.
+- [ ] Xác nhận tên `DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN` và phạm vi quyền tối thiểu. Giữ giá trị ngoài log và tài liệu.
+- [ ] Xác nhận branch protection và required checks trước lần publish được cấp phép. Dùng commit sạch đã qua Security Gate.
+- [ ] Đối chiếu tag theo commit SHA, digest do job publish xuất và digest có thể pull. Lưu kết quả đã loại thông tin nhạy cảm.
+
+### Checklist 12.7 — Ubuntu Self-Hosted Runner trên VMware
+
+- [ ] Xác nhận đúng VM, dung lượng đĩa, kết nối GitHub/Docker Hub, Docker Engine và Docker Compose v2.
+- [ ] Xác nhận quyền quản trị GitHub, runner group, giới hạn workflow/ref được truy cập, branch protection và environment `production`. Cách ly runner khỏi nhánh thử nghiệm và PR không tin cậy.
+- [ ] Xác nhận Deploy và ZAP chỉ có một runner đủ điều kiện trên đúng VM. Kiểm tra label hiện tại trước khi chọn label riêng.
+- [ ] Kiểm tra quyền Docker của tài khoản runner, khả năng pull theo digest, port, Compose project cũ và kế hoạch chuyển sang `devsecops-production`.
+- [ ] Khi được phép triển khai, xác minh digest, `APP_VERSION` qua `/api/health`, kiểm soát rerun commit cũ và bằng chứng ZAP sau deploy trên cùng host.
+
+
 ## Giai đoạn 12.2 — Chốt kỹ thuật trước phát hành ngày 11/12/2026
 
 **PASS local.** Chốt HEAD dùng API GitHub và token tích hợp với quyền `contents: read` trước publish và trước lúc gọi deploy. SHA cũ, lỗi API hoặc phản hồi không xác minh được làm bước thất bại. Ba job CI, build/quét trên PR và nhánh phát triển giữ nguyên. Concurrency tiếp tục tuần tự hóa các lượt push main. Chốt kiểm tra hai thời điểm, nên vẫn có khoảng thời gian nhỏ để main thay đổi sau mỗi lần kiểm tra. Workflow cũ đã tạo trước chốt cần được quản lý riêng.
@@ -24,7 +59,7 @@
 - [ ] Xác nhận quyền truy cập repository GitHub, quyền xem Actions và tải artifact. Thống nhất người phê duyệt và phạm vi các lần chạy thật.
 - [ ] Bảo vệ `main` bằng branch protection hoặc ruleset phù hợp. Yêu cầu review và kiểm tra các status check `automated-tests`, `gitleaks-scan`, `semgrep-scan` và `build-and-push` sau khi GitHub hiện đúng tên check. Rà soát quyền bypass.
 - [ ] Xác nhận GitHub Actions được bật, có GitHub-hosted runner và chính sách cho phép các action theo SHA đã ghim. Kiểm tra workflow giữ `contents: read` và checkout không giữ credential.
-- [ ] Xác nhận có `DOCKERHUB_USERNAME` và `DOCKERHUB_TOKEN` cho bước publish. Kiểm tra quyền ghi của tài khoản/token vào `tttruong87/devsecops-demo` và quyền đọc phù hợp của runner, không in giá trị secret.
+- [ ] Xác nhận có `DOCKERHUB_USERNAME` và `DOCKERHUB_TOKEN` cho bước publish. Kiểm tra quyền ghi của tài khoản/token vào repository khai báo qua `DOCKERHUB_IMAGE` và quyền đọc phù hợp của runner, không in giá trị secret.
 - [ ] Xác nhận environment `production` áp dụng cho job deploy, giới hạn ref được phép và cấu hình phê duyệt phù hợp.
 - [ ] Xác nhận Ubuntu Self-Hosted Runner online với label `self-hosted` và `linux`. Kiểm tra runner group hoặc cơ chế cách ly chỉ cho workflow tin cậy trên main dùng runner triển khai. Đối chiếu quyền Docker của tài khoản dịch vụ.
 - [ ] Kiểm tra Docker Engine, Compose có `up --wait`, Bash, curl, Python 3, cổng Nginx và lưu lượng đến registry, nguồn rule và vulnerability DB trên Ubuntu.

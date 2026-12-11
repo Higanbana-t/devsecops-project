@@ -1,5 +1,25 @@
 # Kiểm thử DevSecOps
 
+## Kiểm tra cấu hình CD demo giai đoạn 12.6c
+
+Kiểm tra local điều kiện CD với main được bảo vệ, ngoại lệ demo được bật hoặc tắt, repo public hoặc sai tên, PR, dispatch và ba nhánh fixture. Kiểm tra fallback image khi thiếu variable, tên Docker Hub hợp lệ hoặc sai định dạng và chốt publish khi chỉ có tag local. Phạm vi kiểm tra gồm lint và mô phỏng, chưa kiểm chứng publish, deploy hoặc ZAP trên GitHub.
+
+## Nghiệm thu Security Gate trên GitHub Actions giai đoạn 12.5
+
+Kết quả thực tế từ repository private `NguyenVanDuy-28/devsecops-testing` (remote `testing`), dùng GitHub-hosted Runner. Theo thông tin nghiệm thu, repository thử nghiệm không có Self-Hosted Runner, Repository Secrets hoặc Environment Secrets. Kết quả dựa trên Artifact JSON và ảnh GitHub Actions do người dùng cung cấp.
+
+| Workflow và thời gian | Nhánh và commit | Job trước gate | Kết quả gate và bằng chứng |
+| --- | --- | --- | --- |
+| #1, 1 phút 16 giây | `duy`, `3582e8e1231ae02ed1e6a4084025eccfb4ad8cc6` | CI sạch | Workflow `success`. |
+| #2, 29 giây | `duy-test-gitleaks`, `a4fa1dc` | Pytest và Semgrep thành công | Gitleaks exit 1, 1 finding `github-pat`, `Secret` và `Match` đều `REDACTED`. Build, Deploy và DAST bị bỏ qua. [Run 48745275972](https://github.com/NguyenVanDuy-28/devsecops-testing/actions/runs/48745275972) |
+| #3, 40 giây | `duy-test-semgrep`, `accb94ccf45af9b5117af31df5b05b9f190cc001` | Pytest và Gitleaks thành công | Semgrep 1.189.0 quét 8 file, thực thi 159 rule, exit 1, 1 blocking finding, 0 lỗi scanner. JSON ghi `security.semgrep.fastapi-debug-enabled`, severity `ERROR`, `app/semgrep_gate_fixture.py:3`. Build, Deploy và DAST bị bỏ qua. [Run 48751087469](https://github.com/NguyenVanDuy-28/devsecops-testing/actions/runs/48751087469) |
+| #4, 1 phút 22 giây | `duy-test-trivy`, `0dc661df86ace7221b2f008b37a5697509235fb4` | Pytest, Gitleaks, Semgrep và Docker Build thành công | Trivy exit 1. JSON ghi 8 HIGH, 0 CRITICAL, toàn bộ thuộc `urllib3 1.26.4`. Image tag khớp SHA thử nghiệm. Có 3 artifact. Publish, Deploy và DAST bị bỏ qua. [Run 48753663665](https://github.com/NguyenVanDuy-28/devsecops-testing/actions/runs/48753663665) |
+
+Ba run fixture có kết luận workflow `failure` đúng kỳ vọng. Mỗi ca đạt nghiệm thu vì log và JSON chỉ ra vi phạm dự kiến tại đúng gate. Nếu lỗi tải rule, lỗi tải DB, lỗi khởi chạy công cụ hoặc thiếu JSON cần để đối chiếu, phân loại là lỗi kỹ thuật hoặc thiếu bằng chứng; trạng thái `failure` đơn lẻ không đủ để nghiệm thu gate.
+
+Ghi nhận cảnh báo Node.js 20 deprecated ở một số Actions và cảnh báo của Trivy về thông tin EOL Alpine 3.25. Các run này chỉ nghiệm thu CI và Security Gate trên GitHub-hosted Runner. Docker Hub, Ubuntu, deployment thật và OWASP ZAP trên GitHub Actions vẫn chờ kiểm chứng.
+
+
 ## Kiểm thử chốt phát hành giai đoạn 12.2
 
 | Phép thử | Kết quả local |
@@ -209,7 +229,7 @@ Artifacts theo YAML gồm `gitleaks-report` (JSON), `semgrep-report` (JSON), `tr
 - Xác nhận quyền chạy GitHub Actions và runner GitHub-hosted. Thử trên nhánh hoặc PR được phép trước khi bật phát hành. Đối chiếu log, artifact và trạng thái skip của các bước phát hành.
 - Thiết lập rule bảo vệ `main` với review và required checks phù hợp, giới hạn quyền thay đổi workflow và kiểm tra environment `production` đã giới hạn đúng ref. `github.ref_protected` chỉ cho biết có branch protection hoặc ruleset. [GitHub Actions contexts](https://docs.github.com/en/actions/reference/workflows-and-actions/contexts)
 - Xác nhận quyền truy cập runner từ phía GitHub. YAML chỉ giới hạn các job đã khai báo. Cần giới hạn runner Linux của dự án cho workflow tin cậy ở ref main nếu hạ tầng hỗ trợ, hoặc có cấu hình cách ly tương đương trước khi nhận workflow do bên không tin cậy kiểm soát. Deploy và DAST cần cùng máy. Runner cần Docker, Compose hỗ trợ `--wait`, Bash, curl, Python 3, cổng Nginx và khả năng truy cập các registry. [Quyền truy cập self-hosted runner](https://docs.github.com/en/actions/how-tos/manage-runners/self-hosted-runners/manage-access)
-- Khi được cấp quyền, xác minh hai Docker Hub Secrets có quyền publish vào `tttruong87/devsecops-demo`, runner Ubuntu đọc được digest từ registry và có đường ra tới các nguồn rule/DB. Kiểm tra chính sách cấp secrets đối với người có quyền sửa workflow. Chạy thực tế để đối chiếu digest, health theo SHA, báo cáo hậu triển khai và concurrency. Rerun commit cũ cần được kiểm soát ở quy trình phát hành.
+- Khi được cấp quyền, xác minh hai Docker Hub Secrets có quyền publish vào repository khai báo qua `DOCKERHUB_IMAGE`, runner Ubuntu đọc được digest từ registry và có đường ra tới các nguồn rule/DB. Kiểm tra chính sách cấp secrets đối với người có quyền sửa workflow. Chạy thực tế để đối chiếu digest, health theo SHA, báo cáo hậu triển khai và concurrency. Rerun commit cũ cần được kiểm soát ở quy trình phát hành.
 
 Kiểm tra giai đoạn 9 gồm pytest thật local 6/6, actionlint 1.7.12, kiểm tra whitespace, 6 tình huống trigger/ref, 8 lỗi trong mô hình phụ thuộc và 16 ca Bash với lệnh giả lập. Docker, scanner, Actions scheduler, artifact upload và Ubuntu runner không được thực thi trong mô phỏng.
 
