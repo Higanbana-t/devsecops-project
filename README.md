@@ -2,7 +2,7 @@
 
 Dự án dùng một ứng dụng FastAPI để minh họa quy trình DevSecOps từ kiểm thử mã nguồn đến xác minh phiên bản đang chạy. Trang chủ hiển thị trạng thái, môi trường và phiên bản. API `/api/health` cung cấp thông tin để kiểm tra deployment và rollback.
 
-Phiên bản bàn giao đã qua kiểm thử tích hợp local. GitHub Actions, Docker Hub và Ubuntu runner thật sẽ được kiểm chứng ở giai đoạn 12. [Trạng thái và checklist bàn giao](docs/PROJECT_STATUS.md)
+Phiên bản bàn giao đã qua kiểm thử tích hợp local. CI, các Security Gate, Publish và Deploy đã có bằng chứng từ môi trường thử nghiệm riêng. DAST và rollback trên hạ tầng thật còn chờ nghiệm thu. [Hướng dẫn bàn giao](docs/HANDOVER.md) [Trạng thái và checklist bàn giao](docs/PROJECT_STATUS.md)
 
 ## Kiến trúc và công nghệ
 
@@ -105,7 +105,7 @@ flowchart TD
     Health --> ZAP["OWASP ZAP Baseline"]
 ```
 
-Ba job đầu có thể chạy song song. Build bắt đầu khi cả ba qua. Publish, deploy và DAST yêu cầu push lên main được bảo vệ, hoặc đáp ứng ngoại lệ demo bên dưới. Push nhánh khác, PR vào `main` và `workflow_dispatch` thực hiện phần kiểm thử và build/quét. Workflow nhóm concurrency theo sự kiện và ref để một lượt push `main` đang chạy có thể hoàn tất cả deploy lẫn DAST trước lượt tiếp theo. Trước publish và ngay trước deploy, workflow hỏi GitHub về HEAD hiện tại của `main` và chặn nếu SHA đã cũ hoặc API không xác minh được. Rollback có chủ đích vẫn thực hiện bằng script rollback. Các lần chạy tạo từ workflow cũ trước khi có chốt này cần kiểm soát riêng.
+Ba job đầu có thể chạy song song. Build bắt đầu khi cả ba qua. Publish, deploy và DAST yêu cầu push vào main được bảo vệ. Push nhánh khác, PR vào `main` và `workflow_dispatch` thực hiện phần kiểm thử và build/quét. Workflow nhóm concurrency theo sự kiện và ref để một lượt push `main` đang chạy có thể hoàn tất cả deploy lẫn DAST trước lượt tiếp theo. Trước publish và ngay trước deploy, workflow hỏi GitHub về HEAD hiện tại của `main` và chặn nếu SHA đã cũ hoặc API không xác minh được. Rollback có chủ đích vẫn thực hiện bằng script rollback. Các lần chạy tạo từ workflow cũ trước khi có chốt này cần kiểm soát riêng.
 
 | Công cụ | Phạm vi và chính sách | Artifact |
 | --- | --- | --- |
@@ -114,17 +114,17 @@ Ba job đầu có thể chạy song song. Build bắt đầu khi cả ba qua. Pu
 | Trivy 0.77.0 | Quét archive của image vừa build, gồm gói OS và thư viện. Chặn HIGH/CRITICAL, gồm cả finding chưa có bản vá. File ignore hiện không có ngoại lệ CVE. | `trivy-report` |
 | ZAP 2.17.1 | Spider và phân tích thụ động qua Nginx sau deploy. Exit 1 làm DAST fail vì finding, exit 2 ghi WARN và yêu cầu đủ báo cáo. Mã lỗi kỹ thuật làm job fail. | `zap-report` |
 
-Build, `docker save` để quét và push dùng cùng tag `$IMAGE_NAME:$GITHUB_SHA` trong một job. Image ghi SHA vào `APP_VERSION` và nhãn revision. Job publish kiểm tra digest rồi truyền `IMAGE_REF` cho deploy trong cùng workflow run. ZAP chạy sau deployment và health check đúng SHA.
+Build, `docker save` để quét và push dùng cùng tag `$IMAGE_NAME:$GITHUB_SHA` trong một job. Image ghi SHA vào `APP_VERSION` và nhãn revision. Job publish chuyển riêng digest đã xác thực. Deploy ghép lại image reference từ repository variable và digest trong cùng workflow run. ZAP chạy sau deployment và health check đúng SHA.
 
 ## Deployment, health check và rollback trên Ubuntu
 
 Runner Linux self-hosted cần Bash, curl, Python 3, Docker Engine, Compose hỗ trợ `up --wait` và quyền truy cập registry. Workflow dùng runner label `self-hosted` và `linux`, environment `production` cho job deploy. Deploy và ZAP cần cùng host. Ở giai đoạn 12.7, xác minh runner hiện có và chọn đúng một runner đủ điều kiện, hoặc gắn một label riêng như `devsecops-production` cho đúng một runner rồi áp dụng cùng bộ label cho hai job. Docker Hub dùng `DOCKERHUB_USERNAME` và `DOCKERHUB_TOKEN` ở bước publish.
 
-### Docker Hub và CD demo
+### Docker Hub của nhóm
 
-Trong Settings → Secrets and variables → Actions, đặt repository variable `DOCKERHUB_IMAGE` theo dạng `namespace/repository`. Repo demo dùng `duy2804/devsecops-demo`, còn repo nhóm dùng namespace riêng. Khi biến trống, CI build và quét `devsecops-app-ci:$GITHUB_SHA`; publish sẽ báo lỗi trước khi đăng nhập. Thêm `DOCKERHUB_USERNAME` (Docker ID) và `DOCKERHUB_TOKEN` (Access Token có hạn, Read & Write) vào repository secrets. Ubuntu có thể pull image demo public theo digest mà không cần đăng nhập.
+Trong Settings → Secrets and variables → Actions, đặt repository variable `DOCKERHUB_IMAGE` theo dạng `namespace/repository`. Dùng namespace Docker Hub do nhóm quản lý. Khi biến trống, CI build và quét `devsecops-app-ci:$GITHUB_SHA`; publish sẽ báo lỗi trước khi đăng nhập. Thêm `DOCKERHUB_USERNAME` (Docker ID) và `DOCKERHUB_TOKEN` (Access Token có hạn, Read & Write) vào repository secrets. Ubuntu có thể pull image public theo digest mà không cần đăng nhập.
 
-Chỉ repository private `NguyenVanDuy-28/devsecops-testing` có thể bật ngoại lệ cho GitHub Free bằng repository variable `ENABLE_DEMO_CD` giá trị `true`. Ngoại lệ chỉ áp dụng cho push lên `main`. Giới hạn quyền ghi và sửa workflow cho người tin cậy. Environment `production` vẫn được khai báo; demo không dựa vào environment secrets hoặc protection rules. Chỉ bật ngoại lệ khi runner Ubuntu đã được cách ly và sẵn sàng. Repository nhóm tiếp tục yêu cầu `main` được bảo vệ.
+Cấu hình environment production trên repository nhóm và chỉ định runner được phép triển khai. Xem [checklist bàn giao](docs/HANDOVER.md).
 
 Workflow đặt `COMPOSE_PROJECT_NAME=devsecops-production`. Trước lần áp dụng đầu tiên trên Ubuntu, kiểm kê Compose project cũ và service đang giữ cổng Nginx. Workflow chặn rollout nếu còn container mang project label `deploy`. Lập phương án chuyển đổi stack cũ sau khi xác minh host và được phép. Lượt thử local có thể đặt tên riêng bằng `COMPOSE_PROJECT_NAME`.
 

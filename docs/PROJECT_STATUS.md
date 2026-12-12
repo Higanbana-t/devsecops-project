@@ -1,8 +1,11 @@
 # Tiến độ dự án
 
-## Giai đoạn 12.6c — Docker Hub và CD demo
+## Phase 13A — Trạng thái bàn giao
 
-Người dùng đã tạo image repository public `duy2804/devsecops-demo`. Workflow dùng repository variable `DOCKERHUB_IMAGE`, fallback tag local cho CI và chặn publish nếu thiếu cấu hình. Ngoại lệ cho main chưa được bảo vệ chỉ áp dụng khi push lên `main` của repo private `NguyenVanDuy-28/devsecops-testing` với `ENABLE_DEMO_CD=true`. Kiểm tra HEAD của main, Security Gate và deploy theo digest vẫn áp dụng. Còn cấu hình token, variables và runner trước khi kiểm chứng publish, deploy và ZAP trên GitHub.
+- **PASS trong môi trường riêng:** CI sạch và ba Security Gate đã được kiểm chứng trên GitHub Actions. Run #9 (48926406732) xác nhận Publish Docker Hub, chuyển digest giữa các job, Deploy Ubuntu và health đúng SHA. Bằng chứng này thuộc môi trường thử nghiệm, còn pipeline CD cấu hình cho repository nhóm cần được chạy riêng.
+- **DAST chưa nghiệm thu:** Run #9 hết thời gian trong khi pull image. Run #10 dùng cache, scanner exit 137 và upload artifact timeout. Trên Ubuntu, phép đo riêng `java -version` mất 1 phút 59 giây và `zap.sh -version` mất 6 phút 15 giây. Có dấu hiệu CPU saturation. Chưa xác định nguyên nhân cuối cùng.
+- **Rollback chưa nghiệm thu trên Ubuntu:** 7 ca local Phase 8 đã qua, còn cần kiểm tra trên hạ tầng được cấp phép.
+- Nhánh bàn giao dùng protected main và environment `production`. Cấu hình registry và runner do nhóm quản lý. Xem [runbook bàn giao](HANDOVER.md).
 
 ## Giai đoạn 12.5c — Kết thúc nghiệm thu Security Gate
 

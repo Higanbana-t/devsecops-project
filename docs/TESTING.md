@@ -1,8 +1,15 @@
 # Kiểm thử DevSecOps
 
-## Kiểm tra cấu hình CD demo giai đoạn 12.6c
+## Phase 13A — Bằng chứng CD và công việc còn lại
 
-Kiểm tra local điều kiện CD với main được bảo vệ, ngoại lệ demo được bật hoặc tắt, repo public hoặc sai tên, PR, dispatch và ba nhánh fixture. Kiểm tra fallback image khi thiếu variable, tên Docker Hub hợp lệ hoặc sai định dạng và chốt publish khi chỉ có tag local. Phạm vi kiểm tra gồm lint và mô phỏng, chưa kiểm chứng publish, deploy hoặc ZAP trên GitHub.
+| Ca | Kết quả và phạm vi |
+| --- | --- |
+| Full CD #9 (48926406732) | CI, Security Gates, Publish, truyền digest, Deploy và health đúng SHA PASS trong môi trường thử nghiệm riêng. DAST bị hủy do job timeout khi pull image. Chỉ có log, thiếu HTML, JSON và bằng chứng crawl. |
+| Full CD #10 | ZAP dùng cache nhưng scanner exit 137 và upload artifact timeout. DAST chưa nghiệm thu. Exit 137 cho biết tiến trình bị kill, chưa đủ để quy kết OOM. |
+| Đo độc lập trên Ubuntu | `java -version` mất 1 phút 59 giây, `zap.sh -version` mất 6 phút 15 giây. Có dấu hiệu CPU saturation. Còn cần đo tải, CPU steal, áp lực bộ nhớ và I/O cùng thời điểm. |
+| Rollback | 7 ca local Phase 8 PASS. Rollback trên Ubuntu vẫn chờ kiểm thử và thu bằng chứng health đúng phiên bản cũ. |
+
+Tách thời gian pull, scan và upload khi chẩn đoán lần chạy tiếp theo. Chỉ nghiệm thu ZAP khi crawl có URL, đủ 7 rule và log, HTML, JSON thuộc cùng run. Giữ các mức cảnh báo hiện hành. [Các bước tiếp tục](HANDOVER.md)
 
 ## Nghiệm thu Security Gate trên GitHub Actions giai đoạn 12.5
 

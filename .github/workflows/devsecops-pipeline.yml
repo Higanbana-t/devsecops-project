@@ -16,6 +16,8 @@ concurrency:
 
 env:
   COMPOSE_PROJECT_NAME: devsecops-production
+  IMAGE_NAME_PATTERN: '^[a-z0-9]+([_-][a-z0-9]+)*/[a-z0-9]+([._-][a-z0-9]+)*$'
+  IMAGE_DIGEST_PATTERN: '^sha256:[0-9a-f]{64}$'
 
 jobs:
   gitleaks-scan:
@@ -81,7 +83,7 @@ jobs:
     timeout-minutes: 30
     needs: [gitleaks-scan, semgrep-scan, automated-tests]
     outputs:
-      image_ref: ${{ steps.publish.outputs.image_ref }}
+      image_digest: ${{ steps.publish.outputs.image_digest }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
@@ -91,7 +93,7 @@ jobs:
           DOCKERHUB_IMAGE: ${{ vars.DOCKERHUB_IMAGE }}
         run: |
           image_name="${DOCKERHUB_IMAGE:-devsecops-app-ci}"
-          if [[ -n "$DOCKERHUB_IMAGE" && ! "$DOCKERHUB_IMAGE" =~ ^[a-z0-9]+([_-][a-z0-9]+)*/[a-z0-9]+([._-][a-z0-9]+)*$ ]]; then
+          if [[ -n "$DOCKERHUB_IMAGE" && ! "$DOCKERHUB_IMAGE" =~ $IMAGE_NAME_PATTERN ]]; then
             echo "::error::DOCKERHUB_IMAGE must be a lowercase Docker Hub namespace/repository without tag or digest."
             exit 1
           fi
@@ -116,21 +118,13 @@ jobs:
           name: trivy-report
           path: reports/trivy-report.json
       - name: Verify current main before publishing
-        if: >-
-          github.event_name == 'push' && github.ref == 'refs/heads/main' &&
-          (github.ref_protected ||
-           (github.repository == 'NguyenVanDuy-28/devsecops-testing' &&
-            github.event.repository.private == true && vars.ENABLE_DEMO_CD == 'true'))
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.ref_protected
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 .github/scripts/check-main-head.py
       - name: Push scanned image and record digest
         id: publish
-        if: >-
-          github.event_name == 'push' && github.ref == 'refs/heads/main' &&
-          (github.ref_protected ||
-           (github.repository == 'NguyenVanDuy-28/devsecops-testing' &&
-            github.event.repository.private == true && vars.ENABLE_DEMO_CD == 'true'))
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.ref_protected
         env:
           DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
           DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
@@ -145,15 +139,15 @@ jobs:
           printf '%s' "$DOCKERHUB_TOKEN" | docker login --username "$DOCKERHUB_USERNAME" --password-stdin
           docker push "$IMAGE_NAME:$GITHUB_SHA"
           image_ref="$(docker image inspect --format '{{index .RepoDigests 0}}' "$IMAGE_NAME:$GITHUB_SHA")"
-          [[ "$image_ref" == "$IMAGE_NAME@sha256:"* && "${image_ref##*:}" =~ ^[0-9a-f]{64}$ ]]
-          printf 'image_ref=%s\n' "$image_ref" >> "$GITHUB_OUTPUT"
+          image_digest="${image_ref#"$IMAGE_NAME@"}"
+          if [[ "$image_ref" != "$IMAGE_NAME@"* || ! "$image_digest" =~ $IMAGE_DIGEST_PATTERN ]]; then
+            echo "::error::Published image reference does not match IMAGE_NAME and a valid sha256 digest."
+            exit 1
+          fi
+          printf 'image_digest=%s\n' "$image_digest" >> "$GITHUB_OUTPUT"
 
   deploy:
-    if: >-
-      github.event_name == 'push' && github.ref == 'refs/heads/main' &&
-      (github.ref_protected ||
-       (github.repository == 'NguyenVanDuy-28/devsecops-testing' &&
-        github.event.repository.private == true && vars.ENABLE_DEMO_CD == 'true'))
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.ref_protected
     needs: build-and-push
     runs-on: [self-hosted, linux]
     timeout-minutes: 15
@@ -164,9 +158,19 @@ jobs:
           persist-credentials: false
       - name: Deploy scanned image and verify health
         env:
-          IMAGE_REF: ${{ needs.build-and-push.outputs.image_ref }}
+          DOCKERHUB_IMAGE: ${{ vars.DOCKERHUB_IMAGE }}
+          IMAGE_DIGEST: ${{ needs.build-and-push.outputs.image_digest }}
           GH_TOKEN: ${{ github.token }}
         run: |
+          if [[ ! "$DOCKERHUB_IMAGE" =~ $IMAGE_NAME_PATTERN ]]; then
+            echo "::error::Deploy requires a valid DOCKERHUB_IMAGE repository variable."
+            exit 1
+          fi
+          if [[ ! "$IMAGE_DIGEST" =~ $IMAGE_DIGEST_PATTERN ]]; then
+            echo "::error::Deploy requires the validated sha256 digest from the publish job."
+            exit 1
+          fi
+          IMAGE_REF="$DOCKERHUB_IMAGE@$IMAGE_DIGEST"
           legacy_containers="$(docker ps -aq --filter 'label=com.docker.compose.project=deploy')"
           if [[ -n "$legacy_containers" ]]; then
             echo "::error::Legacy Compose project 'deploy' exists. Verify and migrate it before deploying."
@@ -177,21 +181,41 @@ jobs:
           bash deploy/scripts/deploy.sh "$IMAGE_REF" "$GITHUB_SHA"
 
   dast-zap:
-    if: >-
-      github.event_name == 'push' && github.ref == 'refs/heads/main' &&
-      (github.ref_protected ||
-       (github.repository == 'NguyenVanDuy-28/devsecops-testing' &&
-        github.event.repository.private == true && vars.ENABLE_DEMO_CD == 'true'))
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.ref_protected
     needs: deploy
     runs-on: [self-hosted, linux]
-    timeout-minutes: 15
+    timeout-minutes: 30
+    env:
+      ZAP_IMAGE: zaproxy/zap-stable:2.17.1
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - timeout-minutes: 2
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
+      - name: Prepare ZAP image
+        shell: bash
+        timeout-minutes: 11
+        run: |
+          started=$SECONDS
+          if docker image inspect "$ZAP_IMAGE" >/dev/null 2>&1; then
+            echo "Reusing cached $ZAP_IMAGE"
+          else
+            echo "Pulling $ZAP_IMAGE"
+            if timeout --kill-after=15s 9m docker pull "$ZAP_IMAGE"; then
+              echo "ZAP image pull completed."
+            else
+              status=$?
+              echo "::error::ZAP image pull failed after $((SECONDS - started))s (exit $status)."
+              exit "$status"
+            fi
+          fi
+          docker image inspect --format '{{.Id}} {{json .RepoDigests}}' "$ZAP_IMAGE"
+          echo "ZAP image preparation took $((SECONDS - started))s."
+
       - name: Check deployed revision and run ZAP Baseline
         id: zap
         shell: bash
+        timeout-minutes: 13
         run: |
           bash deploy/scripts/health-check.sh "$GITHUB_SHA"
           nginx_container="$(docker compose -f deploy/docker-compose.yml ps -q nginx)"
@@ -200,18 +224,29 @@ jobs:
           # The zap user needs write access to the report directory.
           chmod 0777 "$report_dir"
           printf 'report_dir=%s\n' "$report_dir" >> "$GITHUB_OUTPUT"
+          zap_container="zap-${report_dir##*/}"
+          cleanup_zap() {
+            timeout --kill-after=5s 15s docker rm -f "$zap_container" >/dev/null 2>&1 || true
+          }
+          trap cleanup_zap EXIT
+          trap 'exit 130' INT
+          trap 'exit 143' TERM
+          started=$SECONDS
+          echo "Starting ZAP Baseline at $(date -u +%FT%TZ)."
           status=0
           log_status=0
-          docker run --rm --network "container:$nginx_container" \
+          timeout --kill-after=15s 8m docker run --rm --pull=never \
+            --name "$zap_container" --network "container:$nginx_container" \
             -v "$report_dir:/zap/wrk:rw" \
             -v "$PWD/security/zap/rules.tsv:/zap/wrk/rules.tsv:ro" \
-            zaproxy/zap-stable:2.17.1 zap-baseline.py \
+            "$ZAP_IMAGE" zap-baseline.py \
             -t http://127.0.0.1 -c rules.tsv -m 1 -T 5 \
             -r zap-report.html -J zap-report.json 2>&1 | tee "$report_dir/zap-baseline.log" || {
               pipeline_status=("${PIPESTATUS[@]}")
               status="${pipeline_status[0]}"
               log_status="${pipeline_status[1]}"
             }
+          echo "ZAP container execution took $((SECONDS - started))s (exit $status)."
           if (( log_status != 0 )); then
             echo "::error::Could not save ZAP Baseline execution evidence."
             exit "$log_status"
@@ -220,6 +255,7 @@ jobs:
             0) ;;
             1) echo "::error::ZAP reported at least one FAIL" ;;
             2) echo "::warning::ZAP reported WARN findings" ;;
+            124|137) echo "::error::ZAP execution timed out or was killed (exit $status)"; exit "$status" ;;
             *) echo "::error::ZAP execution failed with exit code $status"; exit "$status" ;;
           esac
           bash .github/scripts/verify-zap-rules.sh "$report_dir/zap-baseline.log"
@@ -231,6 +267,7 @@ jobs:
           if (( status == 0 )); then echo "ZAP passed"; fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: ${{ always() && steps.zap.outputs.report_dir != '' }}
+        timeout-minutes: 3
         with:
           name: zap-report
           path: |
