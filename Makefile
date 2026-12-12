@@ -1,8 +1,10 @@
+.PHONY: build run-local test
+
 build:
-	docker build -t devsecops-demo:latest .
+	docker build -t devsecops-demo:local .
 
 run-local:
-	uvicorn app.main:app --reload --port 8000
+	python -m uvicorn app.main:app --reload --port 8000
 
 test:
-	pytest tests/test_main.py
+	python -m pytest
