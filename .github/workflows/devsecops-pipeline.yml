@@ -12,8 +12,34 @@ env:
 jobs:
   # ==========================================================
   # [TV2 ghép job: gitleaks-scan]
-  # [TV3 ghép job: semgrep-scan]
   # ==========================================================
+
+  semgrep-scan:
+    name: SAST Scan (Semgrep)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Install Semgrep
+        run: pip install semgrep
+
+      - name: Run Semgrep Scan
+        run: |
+          semgrep scan \
+            --config p/python \
+            --config p/owasp-top-ten \
+            --config security/semgrep/custom-rules.yml \
+            --json --output semgrep-report.json \
+            --error \
+            app/
+
+      - name: Upload Semgrep Report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: semgrep-report
+          path: semgrep-report.json
 
   build-and-push:
     name: Build, Scan & Push Image

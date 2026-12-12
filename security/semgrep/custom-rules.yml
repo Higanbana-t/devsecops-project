@@ -1,0 +1,15 @@
+rules:
+  - id: no-dangerous-eval-exec
+    patterns:
+      - pattern-either:
+          - pattern: eval(...)
+          - pattern: exec(...)
+    message: "Do not use eval() or exec() because it may allow remote code execution (RCE)."
+    languages: [python]
+    severity: ERROR
+
+  - id: fastapi-debug-true
+    pattern: FastAPI(..., debug=True, ...)
+    message: "Do not enable debug=True in a FastAPI production deployment."
+    languages: [python]
+    severity: WARNING
