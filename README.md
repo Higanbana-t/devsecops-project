@@ -151,3 +151,5 @@ Xem báo cáo từ máy phát triển trong [docs/reports](docs/reports/README.m
 - Quyền GitHub, Docker Hub, branch protection, runner access và quy trình kiểm soát rerun commit cũ cần được xác minh trước lượt CI/CD thực tế. [Checklist giai đoạn 12](docs/PROJECT_STATUS.md#checklist-giai-đoạn-12)
 
 <!-- Live defense demo -->
+
+<!-- Live defense demo 102242 -->
