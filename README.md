@@ -149,3 +149,5 @@ Xem báo cáo từ máy phát triển trong [docs/reports](docs/reports/README.m
 - Trivy đánh giá image FastAPI theo database và bộ lọc tại thời điểm quét. Image Nginx chưa thuộc phạm vi gate và base image Python dùng tag chưa ghim digest. Semgrep registry rules cũng có thể thay đổi.
 - ZAP Baseline giai đoạn 7 còn hai nhóm WARN về cache và COEP/COOP. Rollback phục hồi image ứng dụng trong cấu hình hạ tầng hiện tại.
 - Quyền GitHub, Docker Hub, branch protection, runner access và quy trình kiểm soát rerun commit cũ cần được xác minh trước lượt CI/CD thực tế. [Checklist giai đoạn 12](docs/PROJECT_STATUS.md#checklist-giai-đoạn-12)
+
+<!-- Live defense demo -->
